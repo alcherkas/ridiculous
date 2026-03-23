@@ -1,0 +1,54 @@
+{
+  "name": "ridiculous-review",
+  "version": "1.0.0",
+  "description": "Ridiculously over-engineered .NET code review using multi-agent orchestration",
+  "author": "ridiculous-systems",
+  "license": "MIT",
+  "repository": "https://github.com/aleksandrcherkas/ridiculous",
+  "skills": [
+    "./.claude/skills/fractal-review",
+    "./.claude/skills/time-travel-review",
+    "./.claude/skills/personality-review",
+    "./.claude/skills/democracy-review",
+    "./.claude/skills/one-for-all",
+    "./.claude/skills/shared"
+  ],
+  "metadata": {
+    "category": "code-review",
+    "tags": [
+      "dotnet",
+      "csharp",
+      "multi-agent",
+      "security",
+      "performance",
+      "orchestration",
+      "agentic-workflows"
+    ],
+    "requires": {
+      "claude-code": ">=1.0.0",
+      "git": ">=2.0"
+    },
+    "workflows": {
+      "fractal-review": {
+        "estimated-agents": "40-100",
+        "estimated-time": "15-30 minutes"
+      },
+      "time-travel-review": {
+        "estimated-agents": "6-12",
+        "estimated-time": "10-20 minutes"
+      },
+      "personality-review": {
+        "estimated-agents": "13",
+        "estimated-time": "10-15 minutes"
+      },
+      "democracy-review": {
+        "estimated-agents": "120-150",
+        "estimated-time": "30-60 minutes"
+      },
+      "one-for-all": {
+        "estimated-agents": "250-300",
+        "estimated-time": "60-120 minutes"
+      }
+    }
+  }
+}
