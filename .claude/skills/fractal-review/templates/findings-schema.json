@@ -1,0 +1,101 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Fractal Review Findings",
+  "description": "Schema for hierarchical code review findings",
+  "type": "object",
+  "properties": {
+    "level": {
+      "type": "string",
+      "enum": ["architecture", "component", "method", "line"],
+      "description": "Analysis level: L0=architecture, L1=component, L2=method, L3=line"
+    },
+    "scope": {
+      "type": "string",
+      "description": "Namespace.Class.Method or file path being analyzed"
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^FRAC-L[0-3]-\\d{3}$",
+            "description": "Unique identifier, e.g., FRAC-L2-007"
+          },
+          "trace_to_parent": {
+            "type": "string",
+            "pattern": "^FRAC-L[0-2]-\\d{3}$",
+            "description": "Parent finding ID (not applicable for L0)"
+          },
+          "severity": {
+            "type": "string",
+            "enum": ["critical", "high", "medium", "low"],
+            "description": "Severity level"
+          },
+          "category": {
+            "type": "string",
+            "enum": ["security", "performance", "architecture", "maintainability", "testability"],
+            "description": "Finding category"
+          },
+          "file": {
+            "type": "string",
+            "description": "File path"
+          },
+          "line": {
+            "type": "integer",
+            "description": "Line number (for L3 only)"
+          },
+          "method": {
+            "type": "string",
+            "description": "Method name (for L2 and L3)"
+          },
+          "issue": {
+            "type": "string",
+            "description": "Brief description of the issue"
+          },
+          "evidence": {
+            "type": "string",
+            "description": "Code snippet or concrete evidence"
+          },
+          "recommendation": {
+            "type": "string",
+            "description": "Specific recommendation to fix the issue"
+          },
+          "dotnet_pattern": {
+            "type": "string",
+            "description": "Relevant .NET pattern or anti-pattern"
+          }
+        },
+        "required": ["id", "severity", "category", "issue", "recommendation"]
+      }
+    },
+    "drill_down_targets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "class": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "line": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why this needs deeper analysis"
+          }
+        },
+        "required": ["file", "reason"]
+      },
+      "description": "Targets for next level analysis"
+    }
+  },
+  "required": ["level", "findings"]
+}
