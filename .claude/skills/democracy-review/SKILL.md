@@ -15,345 +15,130 @@ metadata:
 
 # Distributed Democracy Code Review
 
-100+ citizen reviewers vote democratically on code changes. Full democratic process.
+100 citizen reviewers vote on code changes through a full democratic process.
 
-## Usage
+**IMPORTANT: You MUST launch exactly 100 citizen agents. Do not scale down. Do not consolidate citizens into fewer agents. Each citizen is a separate Agent invocation. This is non-negotiable — the democratic process requires 100 independent voices.**
+
+## Step 1: Setup
+
+If target is a GitHub PR, use WebFetch to fetch the diff. Prepare code context.
 
 ```bash
-/democracy-review path/to/code
+mkdir -p .democracy-review
 ```
 
-## Implementation
+## Step 2: Generate 100 citizen profiles
 
-### Phase 1: Generate Citizen Profiles
+Generate exactly 100 citizen profiles with this distribution:
+- 25 Junior (1-3 years, weight: 0.5)
+- 40 Mid-Level (4-7 years, weight: 1.0)
+- 25 Senior (8-15 years, weight: 1.5)
+- 10 Principal (15+ years, weight: 2.0)
 
-```typescript
-// Generate 100 diverse citizens
-const citizens = generateCitizens({
-  distribution: {
-    junior: 25,    // 1-3 years, weight: 0.5
-    mid: 40,       // 4-7 years, weight: 1.0
-    senior: 25,    // 8-15 years, weight: 1.5
-    principal: 10  // 15+ years, weight: 2.0
-  },
-  specialties: [
-    "security", "performance", "architecture", "testing",
-    "domain", "devops", "ui", "data", "ai", "infra"
-  ]
-});
+Assign each citizen a specialty from: security, performance, architecture, testing, domain, devops, ui, data, ai, infra.
 
-// Write to .democracy-review/citizens.json
-// Each citizen has: id, level, specialty, expertise_weight, bias_profile
-```
+Write profiles to .democracy-review/citizens.json.
 
-### Phase 2: Initial Voting (Batched)
+## Step 3: Launch 100 citizen voting agents
 
-Due to max 3 parallel constraint, run 34 sequential batches (100 citizens / 3 ≈ 34):
+Launch citizens in batches of 3 (max parallel constraint). That is 34 batches.
 
-```typescript
-// Batch 1 (Citizens 1-3)
-const votingBatch1 = [1, 2, 3].map(citizenId => {
-  const citizen = citizens[citizenId];
+Each batch: launch 3 Agent calls with **run_in_background: true**.
+Wait for batch to complete, then launch next batch.
 
-  return Task({
-    subagent_type: "general-purpose",
-    description: `Citizen ${citizenId} voting`,
-    prompt: `
-You are Citizen Reviewer #${citizenId}.
+**Do NOT consolidate multiple citizens into one agent. Each citizen = one Agent invocation.**
 
-**Your Profile:**
-- Level: ${citizen.level}
-- Specialty: ${citizen.specialty}
-- Years: ${citizen.years}
-- Expertise Weight: ${citizen.weight}
+For each citizen agent:
+- **description:** "Citizen {id} voting"
+- **prompt:** Include full code context, then:
 
-**Mission:** Review code and vote on findings.
+> You are Citizen Reviewer #{id}.
+>
+> Profile: {level}, {specialty}, {years} years, weight {weight}
+>
+> Read .claude/agents/democracy-citizen.md
+> If specialty is security, also read .claude/skills/shared/dotnet-security.md
+> If specialty is performance, also read .claude/skills/shared/dotnet-performance.md
+>
+> Review the code and vote on each finding:
+> - APPROVE: Issue is valid
+> - REJECT: Issue is not valid
+> - ABSTAIN: Don't have expertise to judge
+>
+> Include confidence (0.0-1.0) and reasoning for each vote.
+>
+> Write to .democracy-review/vote-{id}.json
 
-**Instructions:**
-1. Read target code files using Read tool
-2. Reference .claude/agents/democracy-citizen.md for citizen framework
-3. If specialty is security, read .claude/skills/shared/dotnet-security.md
-4. If specialty is performance, read .claude/skills/shared/dotnet-performance.md
-
-**Vote on each finding:**
-- APPROVE: Issue is valid
-- REJECT: Issue is not valid
-- ABSTAIN: Don't have expertise to judge
-
-Output to .democracy-review/vote-${citizenId}.json:
+Format:
+```json
 {
-  "citizen_id": ${citizenId},
-  "expertise": {...},
+  "citizen_id": 42,
+  "expertise": {"level": "senior", "specialty": "security", "weight": 1.5},
   "votes": [
-    {
-      "finding_id": "SEC-001",
-      "vote": "APPROVE",
-      "confidence": 0.95,
-      "reasoning": "SQL injection is critical vulnerability"
-    }
+    {"finding_id": "SEC-001", "vote": "APPROVE", "confidence": 0.95, "reasoning": "..."}
   ]
 }
-    `
-  });
-});
-
-// Repeat for batches 2-34...
-// Block each batch on previous batch completion
 ```
 
-### Phase 3: Aggregate Votes & Detect Controversy
+## Step 4: Launch Moderator (after ALL 100 citizens vote)
 
-```typescript
-const moderator = Task({
-  subagent_type: "general-purpose",
-  description: "Moderator: Aggregate votes",
-  prompt: `
-You are the Democracy Moderator Agent.
+Use the Agent tool:
+- **description:** "Moderator aggregate votes"
+- **prompt:**
 
-**Mission:** Aggregate 100 citizen votes and detect controversial issues.
+> You are the Democracy Moderator Agent.
+>
+> Read .claude/agents/democracy-moderator.md
+> Read all 100 vote files: .democracy-review/vote-*.json
+>
+> Aggregate with expertise weighting:
+> - >70% consensus: AUTO_APPROVE
+> - <30%: AUTO_REJECT
+> - 30-70%: CONTROVERSIAL — flag for debate
+>
+> Write to .democracy-review/voting-results.json
 
-**Instructions:**
-1. Read all 100 vote files (.democracy-review/vote-*.json)
-2. Read .claude/agents/democracy-moderator.md
+## Step 5: Launch Campaign agents (for top 5 controversial)
 
-**Voting Algorithm:**
-For each finding:
-  weighted_score = sum(vote.confidence × citizen.expertise_weight)
-  consensus = weighted_score / total_weight
+For each controversial issue, launch TWO agents with **run_in_background: true**:
+- **"Pro campaign: {finding_id}"** — build strongest case FOR
+- **"Con campaign: {finding_id}"** — build strongest case AGAINST
 
-  if consensus > 0.7: AUTO_APPROVE
-  else if consensus < 0.3: AUTO_REJECT
-  else: CONTROVERSIAL (flag for debate)
+Write to .democracy-review/campaign-{id}-{pro|con}.json
 
-**Output:** Write to .democracy-review/voting-results.json:
-{
-  "auto_approved": [list of findings],
-  "auto_rejected": [list of findings],
-  "controversial": [
-    {
-      "finding_id": "ARCH-042",
-      "vote_percentage": 0.52,
-      "for": 54,
-      "against": 46,
-      "variance": 0.31,
-      "reason": "Repository pattern - split opinion"
-    }
-  ]
-}
-  `
-});
+## Step 6: Launch Debate agents (for top 3 controversial)
 
-// Block moderator on all citizen votes
-TaskUpdate({
-  taskId: moderator.id,
-  addBlockedBy: allCitizenTasks.map(t => t.id)
-});
-```
+For each top-3 issue, launch one agent:
+- **description:** "Debate: {finding_id}"
+- Read both campaign files, run 2 rounds (opening + rebuttal)
+- Write transcript to .democracy-review/debate-{id}.md
 
-### Phase 4: Campaign Phase (Top 5 Controversial)
+## Step 7: Launch Supreme Court (for issues still <55% after debate)
 
-```typescript
-const campaigns = topControversial.slice(0, 5).map(issue => {
-  const proCampaign = Task({
-    subagent_type: "general-purpose",
-    description: `Pro campaign: ${issue.finding_id}`,
-    prompt: `
-You are running a PRO campaign for finding ${issue.finding_id}.
+Use the Agent tool:
+- **description:** "Supreme Court ruling"
+- **prompt:**
 
-**Issue:** ${issue.description}
+> You are the Supreme Court of Code Review (3-justice panel).
+>
+> Read .claude/agents/democracy-supreme-court.md
+> Read debate transcripts and campaign arguments.
+>
+> Apply Constitutional Principles:
+> 1. Security Amendment: Security issues must be fixed
+> 2. Performance Clause: Optimizations need measurement
+> 3. Maintainability Doctrine: Readability > cleverness
+> 4. SOLID Charter: Applied contextually
+> 5. Testability Right: Code must be testable
+>
+> Issue judicial opinions with majority/dissent.
+> Write to .democracy-review/democracy-report.md
 
-**Mission:** Build strongest case FOR accepting this finding.
+## Step 8: Present results
 
-**Instructions:**
-1. Compile evidence from code
-2. Reference .NET best practices
-3. Show examples of similar issues causing bugs
-4. Calculate impact if ignored
+Output the democracy report.
 
-Output to .democracy-review/campaign-${issue.finding_id}-pro.json
-    `
-  });
+## References
 
-  const conCampaign = Task({
-    subagent_type: "general-purpose",
-    description: `Con campaign: ${issue.finding_id}`,
-    prompt: `
-You are running a CON campaign for finding ${issue.finding_id}.
-
-**Mission:** Build strongest case AGAINST accepting this finding.
-
-**Instructions:**
-1. Show why concern is overblown
-2. Demonstrate performance/complexity costs
-3. Reference YAGNI principle
-4. Calculate cost of implementation
-
-Output to .democracy-review/campaign-${issue.finding_id}-con.json
-    `
-  });
-
-  return [proCampaign, conCampaign];
-});
-```
-
-### Phase 5: Debate Phase (Top 3)
-
-```typescript
-const debates = topControversial.slice(0, 3).map(issue => {
-  return Task({
-    subagent_type: "general-purpose",
-    description: `Debate: ${issue.finding_id}`,
-    prompt: `
-You are moderating a structured debate on ${issue.finding_id}.
-
-**Debate Protocol:**
-1. Read pro campaign: .democracy-review/campaign-${issue.finding_id}-pro.json
-2. Read con campaign: .democracy-review/campaign-${issue.finding_id}-con.json
-
-**Round 1: Opening Statements**
-- Pro side: Present strongest 3 arguments
-- Con side: Present strongest 3 arguments
-
-**Round 2: Rebuttals**
-- Fact-check opposing claims
-- Challenge weak arguments
-- Provide counter-evidence
-
-**Output:** Write to .democracy-review/debate-${issue.finding_id}.md:
-
-# Debate Transcript: ${issue.finding_id}
-
-## Pro Opening
-1. [Argument 1]
-2. [Argument 2]
-3. [Argument 3]
-
-## Con Opening
-1. [Argument 1]
-2. [Argument 2]
-3. [Argument 3]
-
-## Pro Rebuttal
-[Responses to Con arguments]
-
-## Con Rebuttal
-[Responses to Pro arguments]
-
-## Moderator Summary
-[Balanced assessment]
-    `
-  });
-});
-```
-
-### Phase 6: Referendum (Re-vote with Context)
-
-```typescript
-// Run another 34 batches of 3 citizens
-// This time they have access to campaigns and debates
-const referendumBatch = citizens.map(citizen => {
-  return Task({
-    subagent_type: "general-purpose",
-    description: `Citizen ${citizen.id} referendum`,
-    prompt: `
-You are Citizen #${citizen.id} voting in the REFERENDUM.
-
-**Context Available:**
-- Read .democracy-review/voting-results.json (initial votes)
-- Read .democracy-review/campaign-*-pro.json (pro arguments)
-- Read .democracy-review/campaign-*-con.json (con arguments)
-- Read .democracy-review/debate-*.md (full debates)
-
-**Instructions:**
-1. Review all evidence
-2. Vote again with full context
-3. You may change your vote based on new information
-
-Output to .democracy-review/referendum-${citizen.id}.json
-    `
-  });
-});
-```
-
-### Phase 7: Supreme Court Appeals (<55% Consensus)
-
-```typescript
-const supremeCourt = Task({
-  subagent_type: "general-purpose",
-  description: "Supreme Court: Final ruling",
-  prompt: `
-You are the Supreme Court of Code Review (3-justice panel).
-
-**Cases for Review:**
-[Issues with <55% consensus after referendum]
-
-**Instructions:**
-1. Read all referendum votes
-2. Read all debate transcripts
-3. Read .claude/agents/democracy-supreme-court.md
-
-**Constitutional Principles to Apply:**
-1. Security Amendment: Security issues must be fixed (strict scrutiny)
-2. Performance Clause: Optimizations need measurement (rational basis)
-3. Maintainability Doctrine: Readability > cleverness
-4. SOLID Charter: Principles applied contextually
-5. Testability Right: Code must be testable
-
-**For each case, issue judicial opinion:**
-
-## SUPREME COURT OPINION
-
-**Case:** Democracy v. Finding ARCH-042 (Repository Pattern)
-
-**Question:** Whether adding Repository pattern is justified.
-
-**Vote:** 5-4 REJECTED
-
-**Majority Opinion:**
-[Detailed reasoning applying constitutional principles]
-
-**Dissent:**
-[Alternative viewpoint]
-
-**Final Ruling:** APPROVED / REJECTED / CONDITIONAL
-
-Output to .democracy-review/democracy-report.md
-  `
-});
-
-// Block supreme court on all referendum votes
-TaskUpdate({
-  taskId: supremeCourt.id,
-  addBlockedBy: referendumBatch.map(t => t.id)
-});
-```
-
-### Phase 8: Generate Final Report
-
-Final report includes:
-- Executive summary
-- Auto-approved findings (>70% consensus)
-- Auto-rejected findings (<30% consensus)
-- Debated issues with campaign summaries
-- Supreme Court rulings
-- Voting analytics and demographics
-- Minority opinions
-
-## .NET Constitutional Principles
-
-The Supreme Court applies these principles:
-
-1. **Security First** - Security vulnerabilities always fixed (OWASP Top 10)
-2. **Data Over Opinion** - Performance claims require profiling data
-3. **SOLID Principles** - Foundation of good .NET architecture
-4. **Maintainability** - Team readability > individual cleverness
-5. **Testability** - Code must be unit testable
-
-References:
-- `.claude/skills/shared/dotnet-security.md`
-- `.claude/skills/shared/dotnet-performance.md`
-- `.claude/skills/shared/dotnet-patterns.md`
-
-See `references/voting-system.md` for weighted voting algorithm.
-See `references/debate-protocol.md` for debate structure.
-See `references/dispute-resolution.md` for Supreme Court process.
+- Agent definitions: .claude/agents/democracy-{citizen,moderator,supreme-court}.md
+- Voting algorithm: references/voting-system.md
